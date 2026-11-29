@@ -293,47 +293,65 @@ const firebaseConfig = {
   appId: "1:863931029487:web:53b8abd60b3dea8b0c881a"
 };
 firebase.initializeApp(firebaseConfig);
-const DOC = firebase.firestore().collection("appli").doc("etat");
-window.checkSync = () => DOC.get().then(() => setSyncState("sync")).catch(() => setSyncState("instable"));
-const _set = Storage.prototype.setItem;
+const db = firebase.firestore();
+db.enablePersistence({ synchronizeTabs: true }).catch(() => {});
+const COL = db.collection("appli");
 const keyOk = k => /^(hn_|att_)/.test(k);
-let ready = false;
+const _set = Storage.prototype.setItem;
+let ready = false, initDone = false;
+function setState(s){ if (window.setSyncState) window.setSyncState(s); }
+function setErr(e){
+  window.syncError = ((e && e.code) || '') + ' ' + ((e && e.message) || e);
+  console.error('Synchronisation', e);
+  setState('instable');
+}
+function push(k, v){
+  COL.doc(k).set({ v: String(v), t: firebase.firestore.FieldValue.serverTimestamp() })
+    .then(() => setState('sync'))
+    .catch(setErr);
+}
 Storage.prototype.setItem = function(k, v){
   _set.call(this, k, v);
-  if (this === localStorage && keyOk(k) && ready) {
-    DOC.set({data: {[k]: String(v)}}, {merge: true}).then(() => setSyncState("sync")).catch(e => { setSyncState("instable"); window.syncError = (e.code || "") + " " + (e.message || e); console.warn("Sync écriture", e); });
-  }
+  if (this === localStorage && keyOk(k) && ready) push(k, v);
 };
-window.authReady()
-  .then(() => DOC.get())
-  .then(snap => {
-    setSyncState("sync");
-    const cloud = (snap.exists && snap.data().data) || {};
-    const keys = Object.keys(cloud);
-    if (keys.length) {
-      let changed = false;
-      keys.forEach(k => {
-        if (localStorage.getItem(k) !== cloud[k]) { _set.call(localStorage, k, cloud[k]); changed = true; }
-      });
-      ready = true;
-      if (changed) location.reload();
-    } else {
-      const up = {};
+function reloadSafely(){
+  const a = document.activeElement;
+  if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) {
+    a.addEventListener('blur', () => setTimeout(() => location.reload(), 400), { once: true });
+  } else {
+    location.reload();
+  }
+}
+window.checkSync = () => COL.limit(1).get().then(() => setState('sync')).catch(setErr);
+window.authReady().then(() => {
+  COL.onSnapshot(snap => {
+    if (snap.metadata.fromCache) return;
+    const cloudKeys = new Set();
+    let changed = false;
+    snap.docs.forEach(doc => {
+      cloudKeys.add(doc.id);
+      if (!keyOk(doc.id) || doc.metadata.hasPendingWrites) return;
+      const v = doc.data().v;
+      if (typeof v === 'string' && localStorage.getItem(doc.id) !== v) {
+        _set.call(localStorage, doc.id, v);
+        changed = true;
+      }
+    });
+    if (!initDone) {
+      initDone = true;
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
-        if (keyOk(k)) up[k] = localStorage.getItem(k);
+        if (keyOk(k) && !cloudKeys.has(k)) push(k, localStorage.getItem(k));
       }
-      if (Object.keys(up).length) DOC.set({data: up}, {merge: true});
       ready = true;
+      setState('sync');
     }
-  })
-  .catch(e => {
-    window.syncError = (e.code || "") + " " + (e.message || e); console.error("Synchronisation impossible", e); setSyncState("instable");
-    alert("Synchronisation impossible : vérifiez la connexion Internet.");
-  });
+    if (changed) reloadSafely();
+    else setState('sync');
+  }, setErr);
+}).catch(setErr);
 })();
 </script>
-
 <script>
 (function(){
 if (typeof firebase === 'undefined') return;

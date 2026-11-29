@@ -325,7 +325,7 @@ function reloadSafely(){
   }
 }
 window.checkSync = () => COL.limit(1).get().then(() => setState('sync')).catch(setErr);
-window.authReady().then(() => {
+window.addEventListener('load', () => window.authReady().then(() => {
   window.syncStage = "lecture de la base (connexion au compte)";
   COL.onSnapshot(snap => {
     if (snap.metadata.fromCache) { window.syncStage = "serveur Firestore injoignable (données locales seulement)"; return; }
@@ -353,7 +353,7 @@ window.authReady().then(() => {
     if (changed) reloadSafely();
     else setState('sync');
   }, setErr);
-}).catch(setErr);
+}).catch(setErr));
 })();
 </script>
 <script>

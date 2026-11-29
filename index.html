@@ -277,4 +277,58 @@ async function dlAll(qr=true){if(!canDL())return msg("m4",DL_MSG,1);if(!B.length
   for(let i=0;i<B.length;i++){msg("m4",`Génération… ${i+1}/${B.length}`);if(i)d.addPage();d.addImage(await shot(B[i],qr),"JPEG",0,0,297,210)}
   d.save(qr?"Toutes_les_attestations_avec_QR.pdf":"Toutes_les_attestations_sans_QR.pdf");msg("m4",`${B.length} attestation(s) exportée(s), une par page.`)}catch(e){msg("m4","Erreur : "+esc(e.message),1)}}
 render();
-</script></body></html>
+</script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+(function(){
+if (typeof firebase === 'undefined') { console.warn('Firebase non chargé : synchronisation désactivée'); return; }
+const firebaseConfig = {
+  apiKey: "AIzaSyD0SobFXSfEIcPkSAgxoDmsSwiw6c_Vlps",
+  authDomain: "houenousou-numerique.firebaseapp.com",
+  projectId: "houenousou-numerique",
+  storageBucket: "houenousou-numerique.firebasestorage.app",
+  messagingSenderId: "863931029487",
+  appId: "1:863931029487:web:53b8abd60b3dea8b0c881a"
+};
+firebase.initializeApp(firebaseConfig);
+const DOC = firebase.firestore().collection("appli").doc("etat");
+const _set = Storage.prototype.setItem;
+const keyOk = k => /^(hn_|att_)/.test(k);
+let ready = false;
+Storage.prototype.setItem = function(k, v){
+  _set.call(this, k, v);
+  if (this === localStorage && keyOk(k) && ready) {
+    DOC.set({data: {[k]: String(v)}}, {merge: true}).catch(e => console.warn("Sync écriture", e));
+  }
+};
+firebase.auth().signInAnonymously()
+  .then(() => DOC.get())
+  .then(snap => {
+    const cloud = (snap.exists && snap.data().data) || {};
+    const keys = Object.keys(cloud);
+    if (keys.length) {
+      let changed = false;
+      keys.forEach(k => {
+        if (localStorage.getItem(k) !== cloud[k]) { _set.call(localStorage, k, cloud[k]); changed = true; }
+      });
+      ready = true;
+      if (changed) location.reload();
+    } else {
+      const up = {};
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (keyOk(k)) up[k] = localStorage.getItem(k);
+      }
+      if (Object.keys(up).length) DOC.set({data: up}, {merge: true});
+      ready = true;
+    }
+  })
+  .catch(e => {
+    console.error("Synchronisation impossible", e);
+    alert("Synchronisation impossible : vérifiez la connexion Internet.");
+  });
+})();
+</script>
+</body></html>

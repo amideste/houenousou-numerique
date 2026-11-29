@@ -296,6 +296,8 @@ firebase.initializeApp(firebaseConfig);
 const db = firebase.firestore();
 db.enablePersistence({ synchronizeTabs: true }).catch(() => {});
 const COL = db.collection("appli");
+window.syncStage = "démarrage";
+setTimeout(() => { if (!initDone) { window.syncError = "Étape bloquée : " + window.syncStage + " (aucune réponse après 15 secondes)"; setState("instable"); } }, 15000);
 const keyOk = k => /^(hn_|att_)/.test(k);
 const _set = Storage.prototype.setItem;
 let ready = false, initDone = false;
@@ -324,8 +326,10 @@ function reloadSafely(){
 }
 window.checkSync = () => COL.limit(1).get().then(() => setState('sync')).catch(setErr);
 window.authReady().then(() => {
+  window.syncStage = "lecture de la base (connexion au compte)";
   COL.onSnapshot(snap => {
-    if (snap.metadata.fromCache) return;
+    if (snap.metadata.fromCache) { window.syncStage = "serveur Firestore injoignable (données locales seulement)"; return; }
+    window.syncStage = "ok";
     const cloudKeys = new Set();
     let changed = false;
     snap.docs.forEach(doc => {

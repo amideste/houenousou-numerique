@@ -283,7 +283,7 @@ render();
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>
 (function(){
-if (typeof firebase === 'undefined') { console.warn('Firebase non chargé : synchronisation désactivée'); return; }
+if (typeof firebase === 'undefined') { window.syncError = 'Firebase non chargé (scripts bloqués ou hors ligne)'; return; }
 const firebaseConfig = {
   apiKey: "AIzaSyD0SobFXSfEIcPkSAgxoDmsSwiw6c_Vlps",
   authDomain: "houenousou-numerique.firebaseapp.com",
@@ -301,7 +301,7 @@ let ready = false;
 Storage.prototype.setItem = function(k, v){
   _set.call(this, k, v);
   if (this === localStorage && keyOk(k) && ready) {
-    DOC.set({data: {[k]: String(v)}}, {merge: true}).then(() => setSyncState("sync")).catch(e => { setSyncState("instable"); console.warn("Sync écriture", e); });
+    DOC.set({data: {[k]: String(v)}}, {merge: true}).then(() => setSyncState("sync")).catch(e => { setSyncState("instable"); window.syncError = (e.code || "") + " " + (e.message || e); console.warn("Sync écriture", e); });
   }
 };
 window.authReady()
@@ -328,7 +328,7 @@ window.authReady()
     }
   })
   .catch(e => {
-    console.error("Synchronisation impossible", e); setSyncState("instable");
+    window.syncError = (e.code || "") + " " + (e.message || e); console.error("Synchronisation impossible", e); setSyncState("instable");
     alert("Synchronisation impossible : vérifiez la connexion Internet.");
   });
 })();
@@ -388,7 +388,9 @@ function render(){
   el.textContent = st[0];
   el.style.background = st[1];
   el.style.color = st[2];
+  el.style.cursor = 'pointer';
 }
+el.addEventListener('click', () => alert('Détail : ' + (window.syncError || 'aucune erreur enregistrée')));
 window.setSyncState = function(s){ syncState = s; render(); };
 addEventListener('offline', render);
 addEventListener('online', () => {
